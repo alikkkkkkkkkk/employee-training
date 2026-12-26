@@ -3,3 +3,11 @@
 *.db-*
 .env
 .env.*
+!.env.example
+/bin/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/storybook-static/
+/frontend/test-results/
+/frontend/playwright-report/
+*.tsbuildinfo
