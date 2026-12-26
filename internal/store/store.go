@@ -54,28 +54,49 @@ func passwordHash(password string, salt []byte) []byte {
 	return hash
 }
 
+type demoAccount struct{ login, name, role, password string }
+
+var baseAccounts = []demoAccount{
+	{"mentor", "Анна Соколова", "mentor", "Mentor-demo-26"},
+	{"employee", "Иван Петров", "employee", "Employee-demo-26"},
+	{"employee2", "Мария Волкова", "employee", "Employee-demo-26"},
+}
+
 func (s *Store) Seed() error {
-	accounts := []struct{ login, name, role, password string }{
-		{"mentor", "Анна Соколова", "mentor", "Mentor-demo-26"},
-		{"employee", "Иван Петров", "employee", "Employee-demo-26"},
-		{"employee2", "Мария Волкова", "employee", "Employee-demo-26"},
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if err := seedAccounts(tx, baseAccounts); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func seedAccounts(tx *sql.Tx, accounts []demoAccount) error {
 	for _, a := range accounts {
+		var existingRole string
+		err := tx.QueryRow("SELECT role FROM users WHERE login=?", a.login).Scan(&existingRole)
+		if err == nil {
+			if existingRole != a.role {
+				return errors.New("demo login already belongs to a different role")
+			}
+			continue
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		salt := make([]byte, 16)
 		rand.Read(salt)
-		_, err := tx.Exec(`INSERT INTO users(login,name,role,salt,hash)
-			VALUES(?,?,?,?,?) ON CONFLICT(login) DO NOTHING`,
+		_, err = tx.Exec(`INSERT INTO users(login,name,role,salt,hash)
+			VALUES(?,?,?,?,?)`,
 			a.login, a.name, a.role, salt, passwordHash(a.password, salt))
 		if err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 func (s *Store) Login(login, password string) (User, error) {
