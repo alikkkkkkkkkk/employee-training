@@ -66,7 +66,16 @@ func New(db *store.Store) http.Handler {
 	mux.HandleFunc("POST /final", a.require("employee", a.submitFinal))
 	mux.HandleFunc("GET /mentor", a.require("mentor", a.mentor))
 	mux.HandleFunc("POST /mentor/assign", a.require("mentor", a.assign))
-	protected := http.NewCrossOriginProtection().Handler(mux)
+	mux.Handle("/api/", a.apiRouter())
+	origins := http.NewCrossOriginProtection()
+	origins.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			apiError(w, 403, "Запрос с другого сайта запрещён")
+			return
+		}
+		http.Error(w, "Доступ запрещён", 403)
+	}))
+	protected := origins.Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -167,12 +176,16 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) logout(w http.ResponseWriter, r *http.Request, s session) {
+	a.endSession(w, r, s)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (a *app) endSession(w http.ResponseWriter, r *http.Request, s session) {
 	a.mu.Lock()
 	delete(a.sessions, s.id)
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (a *app) mentor(w http.ResponseWriter, r *http.Request, s session) {
