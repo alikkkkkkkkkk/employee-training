@@ -1,0 +1,118 @@
+package web
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+
+	"employee-training/internal/documents"
+)
+
+func (a *app) documentRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/documents", a.api("user", a.listDocuments))
+	mux.HandleFunc("POST /api/v1/documents", a.api("mentor", a.uploadDocument))
+	mux.HandleFunc("GET /api/v1/documents/{id}", a.api("user", a.getDocument))
+	mux.HandleFunc("DELETE /api/v1/documents/{id}", a.api("mentor", a.deleteDocument))
+	mux.HandleFunc("GET /api/v1/search", a.api("user", a.searchDocuments))
+}
+
+func (a *app) listDocuments(w http.ResponseWriter, r *http.Request, _ session) {
+	list, err := a.store.Documents(r.Context())
+	if err != nil {
+		apiFailure(w, err)
+		return
+	}
+	jsonResponse(w, 200, list)
+}
+
+func (a *app) uploadDocument(w http.ResponseWriter, r *http.Request, s session) {
+	// Bounded multipart overhead. Never save untrusted originals in a public directory.
+	r.Body = http.MaxBytesReader(w, r.Body, documents.MaxFileSize+(64<<10))
+	reader, err := r.MultipartReader()
+	if err != nil {
+		apiError(w, 415, "Отправьте файл в формате multipart/form-data")
+		return
+	}
+	part, err := reader.NextPart()
+	if err != nil || part.FormName() != "file" || part.FileName() == "" {
+		apiError(w, 400, "Выберите один файл для загрузки")
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(part, documents.MaxFileSize+1))
+	var sizeErr *http.MaxBytesError
+	if len(data) > documents.MaxFileSize || errors.As(err, &sizeErr) {
+		apiError(w, 413, documents.ErrSize.Error())
+		return
+	}
+	if err != nil {
+		apiError(w, 400, "Файл загружен не полностью")
+		return
+	}
+	if _, err := reader.NextPart(); !errors.Is(err, io.EOF) {
+		apiError(w, 400, "Отправьте один файл за запрос")
+		return
+	}
+	doc, err := a.store.AddDocument(r.Context(), s.user.ID, part.FileName(), data)
+	switch {
+	case err == nil:
+		jsonResponse(w, 201, doc)
+	case errors.Is(err, documents.ErrSize):
+		apiError(w, 413, err.Error())
+	case errors.Is(err, documents.ErrFormat):
+		apiError(w, 415, err.Error())
+	case errors.Is(err, documents.ErrOCR), errors.Is(err, documents.ErrEmpty), errors.Is(err, documents.ErrPDF):
+		apiError(w, 422, err.Error())
+	case errors.Is(err, documents.ErrUnavailable):
+		apiError(w, 503, err.Error())
+	default:
+		apiFailure(w, err)
+	}
+}
+
+func documentID(w http.ResponseWriter, r *http.Request) int64 {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id < 1 {
+		apiError(w, 400, "Неверный номер документа")
+		return 0
+	}
+	return id
+}
+
+func (a *app) getDocument(w http.ResponseWriter, r *http.Request, _ session) {
+	id := documentID(w, r)
+	if id == 0 {
+		return
+	}
+	doc, err := a.store.Document(r.Context(), id)
+	if err != nil {
+		apiFailure(w, err)
+		return
+	}
+	jsonResponse(w, 200, doc)
+}
+
+func (a *app) deleteDocument(w http.ResponseWriter, r *http.Request, _ session) {
+	id := documentID(w, r)
+	if id == 0 {
+		return
+	}
+	if err := a.store.DeleteDocument(r.Context(), id); err != nil {
+		apiFailure(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (a *app) searchDocuments(w http.ResponseWriter, r *http.Request, _ session) {
+	results, err := a.store.SearchDocuments(r.Context(), r.URL.Query().Get("q"))
+	if errors.Is(err, documents.ErrQuery) {
+		apiError(w, 400, err.Error())
+		return
+	}
+	if err != nil {
+		apiFailure(w, err)
+		return
+	}
+	jsonResponse(w, 200, results)
+}
