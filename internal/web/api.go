@@ -20,6 +20,8 @@ func (a *app) apiRouter() http.Handler {
 	mux.HandleFunc("POST /api/v1/login", a.api("", a.apiLogin))
 	mux.HandleFunc("POST /api/v1/logout", a.api("user", a.apiLogout))
 	a.documentRoutes(mux)
+	a.learningRoutes(mux)
+	a.mentorRoutes(mux)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, pattern := mux.Handler(r); pattern == "" {

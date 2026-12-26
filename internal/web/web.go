@@ -25,9 +25,10 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{"inc": func(n 
 const sessionCookie = "training_session"
 
 type session struct {
-	id, csrf string
-	user     store.User
-	expires  time.Time
+	id, csrf   string
+	signingKey string
+	user       store.User
+	expires    time.Time
 }
 
 type app struct {
@@ -99,7 +100,7 @@ func (a *app) current(r *http.Request) session {
 
 func (a *app) start(w http.ResponseWriter, r *http.Request, previous session, user store.User) session {
 	now := time.Now()
-	s := session{id: rand.Text(), csrf: rand.Text(), user: user, expires: now.Add(8 * time.Hour)}
+	s := session{id: rand.Text(), csrf: rand.Text(), signingKey: rand.Text(), user: user, expires: now.Add(8 * time.Hour)}
 	a.mu.Lock()
 	for id, old := range a.sessions {
 		if !now.Before(old.expires) {
