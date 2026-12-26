@@ -23,6 +23,10 @@ type User struct {
 var ErrLogin = errors.New("invalid credentials")
 
 func Open(path string) (*Store, error) {
+	return open(path, false)
+}
+
+func open(path string, upgrade bool) (*Store, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -33,7 +37,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + assignmentSchema + moduleSchema + finalSchema); err != nil {
+	if err := prepareSchema(db, upgrade); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -87,14 +91,3 @@ func (s *Store) Login(login, password string) (User, error) {
 	}
 	return user, nil
 }
-
-const schema = `
-CREATE TABLE IF NOT EXISTS users (
-	id INTEGER PRIMARY KEY,
-	login TEXT NOT NULL UNIQUE,
-	name TEXT NOT NULL,
-	role TEXT NOT NULL CHECK(role IN ('mentor','employee')),
-	salt BLOB NOT NULL,
-	hash BLOB NOT NULL
-);
-`

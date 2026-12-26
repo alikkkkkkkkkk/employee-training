@@ -17,7 +17,7 @@ func (s *Store) SeedShowcase() error {
 	if err := tx.QueryRow(`SELECT id FROM users WHERE login='employee2' AND role='employee'`).Scan(&employeeID); err != nil {
 		return err
 	}
-	result, err := tx.Exec(`INSERT INTO assignments(employee_id) VALUES(?) ON CONFLICT(employee_id) DO NOTHING`, employeeID)
+	result, err := tx.Exec(`INSERT INTO assignments(employee_id,course_id) VALUES(?,1) ON CONFLICT DO NOTHING`, employeeID)
 	if err != nil {
 		return err
 	}
@@ -26,7 +26,7 @@ func (s *Store) SeedShowcase() error {
 		return err
 	}
 	for index, module := range training.Modules {
-		if _, err := tx.Exec(`INSERT INTO module_progress(employee_id,module,last_score) VALUES(?,?,?)`,
+		if _, err := tx.Exec(`INSERT INTO module_progress(employee_id,course_id,module,last_score) VALUES(?,1,?,?)`,
 			employeeID, index+1, len(module.Questions)); err != nil {
 			return err
 		}

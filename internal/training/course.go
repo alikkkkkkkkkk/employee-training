@@ -4,10 +4,17 @@ import "errors"
 
 const ModulePass = 4
 
+type Course struct {
+	ID                 int
+	Title, Description string
+	Modules            []Module
+	Final              []Question
+}
+
 type Question struct {
 	Text    string
 	Options [3]string
-	answer  int // индекс правильного варианта
+	Correct int `json:"-"`
 }
 
 type Module struct {
@@ -25,7 +32,7 @@ func Score(questions []Question, answers []int) (int, error) {
 		if answer < 0 || answer >= len(questions[i].Options) {
 			return 0, errors.New("ответьте на все вопросы")
 		}
-		if answer == questions[i].answer {
+		if answer == questions[i].Correct {
 			score++
 		}
 	}

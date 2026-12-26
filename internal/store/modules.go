@@ -7,15 +7,6 @@ import (
 	"employee-training/internal/training"
 )
 
-const moduleSchema = `
-CREATE TABLE IF NOT EXISTS module_progress (
-	employee_id INTEGER NOT NULL REFERENCES assignments(employee_id),
-	module INTEGER NOT NULL CHECK(module BETWEEN 1 AND 3),
-	last_score INTEGER CHECK(last_score BETWEEN 0 AND 5),
-	PRIMARY KEY(employee_id, module)
-);
-`
-
 var (
 	ErrLocked = errors.New("training step is locked")
 	ErrUnread = errors.New("material has not been confirmed")
@@ -31,6 +22,7 @@ func (p ModuleProgress) Passed() bool {
 }
 
 type Progress struct {
+	Scores   []int
 	Final    FinalResult
 	Assigned bool
 	Modules  []ModuleProgress
@@ -64,21 +56,25 @@ func (p Progress) Allows(number int) bool {
 }
 
 func (s *Store) Progress(employeeID int) (Progress, error) {
+	return s.ProgressFor(employeeID, 1)
+}
+
+func (s *Store) ProgressFor(employeeID, courseID int) (Progress, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return Progress{}, err
 	}
 	defer tx.Rollback()
-	return loadProgress(tx, employeeID)
+	return loadProgress(tx, employeeID, courseID)
 }
 
-func loadProgress(db *sql.Tx, employeeID int) (Progress, error) {
+func loadProgress(db *sql.Tx, employeeID, courseID int) (Progress, error) {
 	var p Progress
-	err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM assignments WHERE employee_id=?)`, employeeID).Scan(&p.Assigned)
+	err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM assignments WHERE employee_id=? AND course_id=?)`, employeeID, courseID).Scan(&p.Assigned)
 	if err != nil || !p.Assigned {
 		return p, err
 	}
-	rows, err := db.Query(`SELECT module,last_score FROM module_progress WHERE employee_id=? ORDER BY module`, employeeID)
+	rows, err := db.Query(`SELECT module,last_score FROM module_progress WHERE employee_id=? AND course_id=? ORDER BY module`, employeeID, courseID)
 	if err != nil {
 		return p, err
 	}
@@ -93,36 +89,44 @@ func loadProgress(db *sql.Tx, employeeID int) (Progress, error) {
 	if err := rows.Err(); err != nil {
 		return p, err
 	}
-	p.Final, err = loadFinal(db, employeeID)
+	err = p.loadFinal(db, employeeID, courseID)
 	return p, err
 }
 
 func (s *Store) ConfirmRead(employeeID, number int) error {
-	return s.updateModule(employeeID, number, func(tx *sql.Tx, _ bool) error {
-		_, err := tx.Exec(`INSERT INTO module_progress(employee_id,module) VALUES(?,?)
-			ON CONFLICT(employee_id,module) DO NOTHING`, employeeID, number)
+	return s.ConfirmReadFor(employeeID, 1, number)
+}
+
+func (s *Store) ConfirmReadFor(employeeID, courseID, number int) error {
+	return s.updateModule(employeeID, courseID, number, func(tx *sql.Tx, _ bool) error {
+		_, err := tx.Exec(`INSERT INTO module_progress(employee_id,course_id,module) VALUES(?,?,?)
+			ON CONFLICT(employee_id,course_id,module) DO NOTHING`, employeeID, courseID, number)
 		return err
 	})
 }
 
 func (s *Store) RecordModule(employeeID, number, score int) error {
-	return s.updateModule(employeeID, number, func(tx *sql.Tx, read bool) error {
+	return s.RecordModuleFor(employeeID, 1, number, score)
+}
+
+func (s *Store) RecordModuleFor(employeeID, courseID, number, score int) error {
+	return s.updateModule(employeeID, courseID, number, func(tx *sql.Tx, read bool) error {
 		if !read {
 			return ErrUnread
 		}
-		_, err := tx.Exec(`UPDATE module_progress SET last_score=? WHERE employee_id=? AND module=?`,
-			score, employeeID, number)
+		_, err := tx.Exec(`UPDATE module_progress SET last_score=? WHERE employee_id=? AND course_id=? AND module=?`,
+			score, employeeID, courseID, number)
 		return err
 	})
 }
 
-func (s *Store) updateModule(employeeID, number int, update func(*sql.Tx, bool) error) error {
+func (s *Store) updateModule(employeeID, courseID, number int, update func(*sql.Tx, bool) error) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	p, err := loadProgress(tx, employeeID)
+	p, err := loadProgress(tx, employeeID, courseID)
 	if err != nil {
 		return err
 	}
