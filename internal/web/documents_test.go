@@ -2,11 +2,13 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -46,6 +48,59 @@ func (b *browser) upload(name string, data []byte, want int) []byte {
 		b.t.Fatalf("upload: %v, got %d want %d: %s", err, resp.StatusCode, want, raw)
 	}
 	return raw
+}
+
+type fakeModel struct{}
+
+func (fakeModel) Generate(_ context.Context, _, _ string) (string, error) {
+	return `{"claims":[{"text":"Сверьте накладную.","source":1,"quote":"Проверьте накладную."}]}`, nil
+}
+
+func TestAssistantAPI(t *testing.T) {
+	t.Setenv("OLLAMA_URL", "")
+	t.Setenv("OLLAMA_MODEL", "")
+	db := openDemo(t, filepath.Join(t.TempDir(), "assistant.db"))
+	defer db.Close()
+	b := newBrowser(t, New(db))
+	b.call("GET", "/assistant", nil, 401)
+	b.apiSignIn("employee", "Employee-demo-26")
+	if !bytes.Contains(b.call("GET", "/assistant", nil, 200), []byte(`"enabled":false`)) {
+		t.Fatal("expected assistant disabled by default")
+	}
+	b.call("POST", "/assistant", map[string]string{"question": "Приёмка"}, 503)
+	t.Setenv("OLLAMA_URL", "http://127.0.0.1:11434")
+	t.Setenv("OLLAMA_MODEL", "test")
+	b = newBrowser(t, New(db))
+	b.apiSignIn("employee", "Employee-demo-26")
+	if !bytes.Contains(b.call("GET", "/assistant", nil, 200), []byte(`"enabled":true`)) {
+		t.Fatal("local assistant should be enabled")
+	}
+	b.call("POST", "/assistant", map[string]string{"question": "?"}, 400)
+	b.call("POST", "/assistant", map[string]string{"question": strings.Repeat("я", 501)}, 400)
+	raw := b.call("POST", "/assistant", map[string]string{"question": "Приёмка"}, 200)
+	if !bytes.Contains(raw, []byte(`"sources":[]`)) {
+		t.Fatal("expected refusal without documents")
+	}
+	b.csrf = ""
+	b.call("POST", "/assistant", map[string]string{"question": "Приёмка"}, 403)
+
+	// Use a stand-in model even if an actual Ollama instance is running.
+	if _, err := db.AddDocument(t.Context(), 1, "Товар.txt", []byte("Приёмка товара. Проверьте накладную.")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.AddDocument(t.Context(), 1, "Тара.txt", []byte("Приёмка тары.")); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/api/v1/assistant", strings.NewReader(`{"question":"Как проверить накладную при приемке?"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	a := &app{store: db}
+	a.askAssistant(rec, req, documents.GroundedGenerator{Model: fakeModel{}})
+	var answer documents.Answer
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &answer) != nil ||
+		answer.Text != "Сверьте накладную. [1]" || len(answer.Sources) != 1 || answer.Sources[0].Name != "Товар.txt" {
+		t.Fatalf("unexpected grounded response: %s", rec.Body.String())
+	}
 }
 
 func TestDocumentAPI(t *testing.T) {

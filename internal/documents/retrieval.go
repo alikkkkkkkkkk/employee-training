@@ -27,8 +27,8 @@ type LanguageModel interface {
 }
 
 type Answer struct {
-	Text    string
-	Sources []Fragment
+	Text    string     `json:"answer"`
+	Sources []Fragment `json:"sources"`
 }
 
 type AnswerGenerator interface {

@@ -1,9 +1,11 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 
 	"employee-training/internal/documents"
@@ -15,6 +17,42 @@ func (a *app) documentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/documents/{id}", a.api("user", a.getDocument))
 	mux.HandleFunc("DELETE /api/v1/documents/{id}", a.api("mentor", a.deleteDocument))
 	mux.HandleFunc("GET /api/v1/search", a.api("user", a.searchDocuments))
+	generator := documents.LocalGenerator(os.Getenv("OLLAMA_URL"), os.Getenv("OLLAMA_MODEL"))
+	mux.HandleFunc("GET /api/v1/assistant", a.api("user", func(w http.ResponseWriter, _ *http.Request, _ session) {
+		jsonResponse(w, 200, map[string]bool{"enabled": generator != nil})
+	}))
+	mux.HandleFunc("POST /api/v1/assistant", a.api("user", func(w http.ResponseWriter, r *http.Request, _ session) {
+		a.askAssistant(w, r, generator)
+	}))
+}
+
+func (a *app) askAssistant(w http.ResponseWriter, r *http.Request, generator documents.AnswerGenerator) {
+	if generator == nil {
+		apiError(w, 503, "Локальная модель не настроена. Воспользуйтесь поиском по документам.")
+		return
+	}
+	var body struct{ Question string }
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	evidence, err := documents.Retrieve(r.Context(), a.store, body.Question)
+	if errors.Is(err, documents.ErrQuestion) {
+		apiError(w, 400, err.Error())
+		return
+	}
+	if err != nil {
+		apiFailure(w, err)
+		return
+	}
+	result, err := generator.Answer(r.Context(), body.Question, evidence)
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		apiError(w, 504, "Локальная модель не успела ответить")
+	case err != nil:
+		apiError(w, 502, documents.ErrModel.Error())
+	default:
+		jsonResponse(w, 200, result)
+	}
 }
 
 func (a *app) listDocuments(w http.ResponseWriter, r *http.Request, _ session) {
