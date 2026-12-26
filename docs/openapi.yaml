@@ -1,0 +1,812 @@
+openapi: 3.1.0
+info:
+  title: Employee Training
+  version: 1.0.0
+  description: |
+    Для входа запросите GET /me, сохраните cookie training_session и значение csrf.
+    Передавайте его в заголовке X-CSRF-Token при каждом POST и DELETE, включая вход.
+    После входа замените cookie и токен значениями из ответа. Сессия живёт в памяти
+    процесса до восьми часов. После перезапуска потребуется повторный вход.
+
+    Тела запросов JSON ограничены 32 КиБ. Сервер отклоняет неизвестные поля.
+    Ошибки содержат error.code и error.message. Неизвестный путь возвращает 404,
+    неподдерживаемый метод — 405 с заголовком Allow.
+servers:
+  - url: /api/v1
+security:
+  - SessionCookie: []
+tags:
+  - name: Сессия
+  - name: Обучение
+  - name: Наставник
+  - name: База знаний
+paths:
+  /me:
+    get:
+      operationId: getSession
+      tags: [Сессия]
+      summary: Получить пользователя и токен формы или начать анонимную сессию
+      security: []
+      responses:
+        '200':
+          description: До входа поле user равно null.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/Session'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, csrf]
+                properties:
+                  user:
+                    oneOf:
+                      - $ref: '#/components/schemas/User'
+                      - type: 'null'
+                  csrf: { type: string, minLength: 1 }
+  /login:
+    post:
+      operationId: login
+      tags: [Сессия]
+      summary: Войти по логину и паролю с токеном из GET /me
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [login, password]
+              properties:
+                login: { type: string, minLength: 1 }
+                password: { type: string, format: password, minLength: 1 }
+      responses:
+        '200':
+          description: Новая сессия и токен после успешного входа.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/Session'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, csrf]
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+                  csrf: { type: string, minLength: 1 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/MediaType' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /logout:
+    post:
+      operationId: logout
+      tags: [Сессия]
+      summary: Завершить сессию
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      responses:
+        '204':
+          description: Сессия удалена.
+          headers:
+            Set-Cookie:
+              description: Удаляет training_session.
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /courses:
+    get:
+      operationId: listCourses
+      tags: [Обучение]
+      summary: Получить назначенные курсы сотрудника или весь каталог наставника
+      responses:
+        '200':
+          description: Список курсов в порядке идентификаторов.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Course' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /courses/{course}:
+    get:
+      operationId: getCourse
+      tags: [Обучение]
+      summary: Получить описание курса и статусы его модулей
+      parameters:
+        - $ref: '#/components/parameters/Course'
+      responses:
+        '200':
+          description: Структура курса. Сотруднику доступен только назначенный курс.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /courses/{course}/progress:
+    get:
+      operationId: getProgress
+      tags: [Обучение]
+      summary: Получить собственный прогресс сотрудника
+      parameters:
+        - $ref: '#/components/parameters/Course'
+      responses:
+        '200':
+          description: Модули и результаты экзамена по выбранному курсу.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Progress' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /courses/{course}/modules/{number}:
+    get:
+      operationId: getModule
+      tags: [Обучение]
+      summary: Открыть доступный сотруднику модуль
+      parameters:
+        - $ref: '#/components/parameters/Course'
+        - $ref: '#/components/parameters/Number'
+      responses:
+        '200':
+          description: До подтверждения прочтения и после успешной сдачи список вопросов пуст.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Module'
+                  - type: object
+                    required: [material, questions]
+                    properties:
+                      material:
+                        type: array
+                        items: { type: string }
+                      questions:
+                        type: array
+                        maxItems: 5
+                        items: { $ref: '#/components/schemas/Question' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /courses/{course}/modules/{number}/read:
+    post:
+      operationId: confirmRead
+      tags: [Обучение]
+      summary: Подтвердить прочтение материала сотрудником
+      parameters:
+        - $ref: '#/components/parameters/Course'
+        - $ref: '#/components/parameters/Number'
+        - $ref: '#/components/parameters/CSRF'
+      responses:
+        '204':
+          description: Чтение подтверждено. Повтор сохраняет прежний балл.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /courses/{course}/modules/{number}/quiz:
+    post:
+      operationId: gradeQuiz
+      tags: [Обучение]
+      summary: Проверить ответы сотрудника после подтверждения прочтения
+      description: Порог 4 из 5. До прохождения можно повторять тест. После прохождения возвращается сохранённый результат.
+      parameters:
+        - $ref: '#/components/parameters/Course'
+        - $ref: '#/components/parameters/Number'
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [answers]
+              properties:
+                answers:
+                  type: array
+                  minItems: 5
+                  maxItems: 5
+                  items: { $ref: '#/components/schemas/Choice' }
+      responses:
+        '200':
+          description: Сохранённый балл модуля и признак прохождения.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [score, passed]
+                properties:
+                  score: { type: integer, minimum: 0, maximum: 5 }
+                  passed: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/MediaType' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /courses/{course}/final:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+    get:
+      operationId: getFinal
+      tags: [Обучение]
+      summary: Открыть экзамен сотрудника после трёх модулей
+      responses:
+        '200':
+          description: Если экзамен сдан или попытки исчерпаны, submission — пустая строка и questions — пустой массив.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [submission, progress, questions]
+                properties:
+                  submission: { type: string }
+                  progress: { $ref: '#/components/schemas/Progress' }
+                  questions:
+                    type: array
+                    maxItems: 10
+                    items: { $ref: '#/components/schemas/Question' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      operationId: gradeFinal
+      tags: [Обучение]
+      summary: Проверить экзамен сотрудника
+      description: |
+        Порог 8 из 10, максимум три попытки на назначение.
+        Повторная отправка с тем же действующим submission возвращает результат исходной попытки.
+        Для новой попытки снова откройте экзамен.
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [submission, answers]
+              properties:
+                submission:
+                  type: string
+                  minLength: 1
+                  description: Подписанный идентификатор из GET этого экзамена в той же сессии.
+                answers:
+                  type: array
+                  minItems: 10
+                  maxItems: 10
+                  items: { $ref: '#/components/schemas/Choice' }
+      responses:
+        '200':
+          description: Сохранённый результат попытки.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [score, passed]
+                properties:
+                  score: { $ref: '#/components/schemas/ExamScore' }
+                  passed: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Курс уже пройден или исчерпаны три попытки.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/MediaType' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /mentor/employees:
+    get:
+      operationId: listEmployees
+      tags: [Наставник]
+      summary: Получить список всех сотрудников и их назначений
+      responses:
+        '200':
+          description: Включены сотрудники без курсов.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Employee' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /mentor/employees/{id}:
+    get:
+      operationId: getEmployee
+      tags: [Наставник]
+      summary: Получить профиль сотрудника, назначения и историю баллов
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Идентификатор сотрудника.
+          schema: { $ref: '#/components/schemas/ID' }
+      responses:
+        '200':
+          description: Карточка сотрудника.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Employee' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /mentor/assignments:
+    post:
+      operationId: assignCourse
+      tags: [Наставник]
+      summary: Назначить курс сотруднику
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [employeeId, courseId]
+              properties:
+                employeeId: { $ref: '#/components/schemas/ID' }
+                courseId: { $ref: '#/components/schemas/ID' }
+            example: { employeeId: 2, courseId: 1 }
+      responses:
+        '204':
+          description: Назначение создано или уже существовало. Повтор сохраняет прогресс.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/MediaType' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /mentor/stats:
+    get:
+      operationId: getStatistics
+      tags: [Наставник]
+      summary: Получить статистику команды по всем курсам
+      responses:
+        '200':
+          description: Сводка по сотрудникам и назначениям.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [employees, assignments, averageProgress, completed, averageScore]
+                properties:
+                  employees: { type: integer, minimum: 0 }
+                  assignments: { type: integer, minimum: 0 }
+                  averageProgress:
+                    type: number
+                    minimum: 0
+                    maximum: 100
+                    description: Средняя доля пройденных модулей по всем назначениям в целых процентах. Для пустого набора равна нулю.
+                  completed:
+                    type: integer
+                    minimum: 0
+                    description: Количество назначений с пройденным экзаменом.
+                  averageScore:
+                    type: [number, 'null']
+                    minimum: 0
+                    maximum: 10
+                    description: Средний лучший балл по назначениям с попытками до десятых. До первой попытки равен null.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /documents:
+    get:
+      operationId: listDocuments
+      tags: [База знаний]
+      summary: Получить список документов общей библиотеки
+      responses:
+        '200':
+          description: Метаданные без фрагментов, от новых документов к старым.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Document' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      operationId: uploadDocument
+      tags: [База знаний]
+      summary: Загрузить и проиндексировать один файл от имени наставника
+      description: |
+        Файл PDF с текстовым слоем или TXT в UTF-8. До 10 МиБ на файл,
+        до 4 МиБ извлечённого текста и 5000 фрагментов. Имя до 200 символов.
+        Сохраняются метаданные и извлечённые фрагменты.
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              additionalProperties: false
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Метаданные добавленного документа.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/MediaType' }
+        '422':
+          description: Пустой текст, нечитаемый PDF или PDF без текстового слоя. Для сканов требуется OCR.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503':
+          description: На сервере отсутствует pdftotext для обработки PDF.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /documents/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Идентификатор документа.
+        schema: { $ref: '#/components/schemas/ID' }
+    get:
+      operationId: getDocument
+      tags: [База знаний]
+      summary: Открыть текст документа
+      responses:
+        '200':
+          description: Метаданные и фрагменты в исходном порядке.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Document'
+                  - type: object
+                    required: [fragments]
+                    properties:
+                      fragments:
+                        type: array
+                        minItems: 1
+                        maxItems: 5000
+                        items: { $ref: '#/components/schemas/Fragment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+    delete:
+      operationId: deleteDocument
+      tags: [База знаний]
+      summary: Удалить документ и его поисковый индекс от имени наставника
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      responses:
+        '204':
+          description: Документ, фрагменты и записи индекса удалены.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /search:
+    get:
+      operationId: searchDocuments
+      tags: [База знаний]
+      summary: Найти фрагменты по началам слов
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: От 1 до 12 слов. Все префиксы должны встретиться в одном фрагменте. Регистр и различие е/ё игнорируются.
+          schema: { type: string, minLength: 1, maxLength: 150 }
+          example: приёмка
+      responses:
+        '200':
+          description: До 50 фрагментов из документов, начиная с последних загрузок.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: '#/components/schemas/Fragment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /assistant:
+    get:
+      operationId: assistantStatus
+      tags: [База знаний]
+      summary: Проверить, включён ли помощник
+      responses:
+        '200':
+          description: Состояние настройки локальной модели.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled]
+                properties:
+                  enabled: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: askAssistant
+      tags: [База знаний]
+      summary: Задать вопрос локальной модели по фрагментам библиотеки
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              additionalProperties: false
+              properties:
+                question:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  description: Укажите тему вопроса хотя бы одним значимым поисковым словом.
+            example: { question: 'Как оформить расхождение при приёмке?' }
+      responses:
+        '200':
+          description: В ответе номера в квадратных скобках соответствуют источникам начиная с 1. Если данных недостаточно, список источников пуст.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [answer, sources]
+                properties:
+                  answer: { type: string }
+                  sources:
+                    type: array
+                    maxItems: 5
+                    items: { $ref: '#/components/schemas/Fragment' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/MediaType' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '502':
+          description: Ошибка локальной модели или некорректный ответ.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Помощник отключён. Поиск по документам доступен через GET /search.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '504':
+          description: Превышено время ожидания ответа модели.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: training_session
+      description: Идентификатор сессии из ответа GET /me или POST /login.
+  parameters:
+    CSRF:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Значение csrf из текущей сессии.
+      schema: { type: string, minLength: 1 }
+    Course:
+      name: course
+      in: path
+      required: true
+      description: Идентификатор курса.
+      schema: { $ref: '#/components/schemas/ID' }
+    Number:
+      name: number
+      in: path
+      required: true
+      description: Номер модуля начиная с 1.
+      schema: { type: integer, minimum: 1, maximum: 3 }
+  headers:
+    Session:
+      description: Cookie training_session с HttpOnly и SameSite=Lax. Устанавливается при создании сессии.
+      schema: { type: string }
+  schemas:
+    ID:
+      type: integer
+      format: int64
+      minimum: 1
+    User:
+      type: object
+      required: [id, name, login, role]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        name: { type: string }
+        login: { type: string }
+        role: { type: string, enum: [employee, mentor] }
+    Employee:
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          required: [courses]
+          properties:
+            role: { type: string, const: employee }
+            courses:
+              type: array
+              items: { $ref: '#/components/schemas/Course' }
+    Course:
+      type: object
+      required: [id, title, description, modules, progress]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        title: { type: string }
+        description: { type: string }
+        modules:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: { $ref: '#/components/schemas/Module' }
+        progress:
+          description: В каталоге наставника равно null. Для назначения содержит результаты сотрудника.
+          oneOf:
+            - $ref: '#/components/schemas/Progress'
+            - type: 'null'
+    Module:
+      type: object
+      required: [number, title, open, read, passed, score]
+      properties:
+        number: { type: integer, minimum: 1, maximum: 3 }
+        title: { type: string }
+        open: { type: boolean }
+        read: { type: boolean }
+        passed: { type: boolean }
+        score:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 5
+          description: Последний балл модуля или null до первой сдачи.
+    Progress:
+      type: object
+      required: [passed, total, completed, attempts, first, best, remaining, finalOpen]
+      properties:
+        passed:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: Количество пройденных модулей.
+        total: { type: integer, const: 3 }
+        completed:
+          type: boolean
+          description: Экзамен пройден.
+        attempts:
+          type: array
+          maxItems: 3
+          description: Баллы в порядке сдачи экзамена.
+          items: { $ref: '#/components/schemas/ExamScore' }
+        first: { type: [integer, 'null'], minimum: 0, maximum: 10 }
+        best: { type: [integer, 'null'], minimum: 0, maximum: 10 }
+        remaining:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: Три минус количество попыток. После успешной сдачи повтор закрыт при любом остатке.
+        finalOpen:
+          type: boolean
+          description: Сотрудник прошёл все модули и может открыть страницу экзамена, включая просмотр результата.
+    ExamScore: { type: integer, minimum: 0, maximum: 10 }
+    Question:
+      type: object
+      additionalProperties: false
+      required: [text, options]
+      properties:
+        text: { type: string }
+        options:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: { type: string }
+    Choice:
+      description: Индекс выбранного варианта от нуля. Порядок ответов совпадает с порядком вопросов.
+      type: integer
+      minimum: 0
+      maximum: 2
+    Document:
+      type: object
+      required: [id, name, size, createdAt, chunks]
+      properties:
+        id: { $ref: '#/components/schemas/ID' }
+        name: { type: string }
+        size: { type: integer, minimum: 1, maximum: 10485760, description: Размер исходного файла в байтах. }
+        createdAt: { type: string, format: date-time }
+        chunks: { type: integer, minimum: 1, maximum: 5000 }
+    Fragment:
+      type: object
+      required: [documentId, name, source, text]
+      properties:
+        documentId: { $ref: '#/components/schemas/ID' }
+        name: { type: string }
+        source:
+          type: string
+          description: Номер страницы PDF либо строка или диапазон строк TXT.
+          examples: [Стр. 3, Строка 2, Строки 5–9]
+        text: { type: string }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, examples: [forbidden] }
+            message: { type: string, examples: [Доступ запрещён] }
+  responses:
+    BadRequest:
+      description: Некорректный параметр, тело запроса или идентификатор попытки.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Требуется действующая сессия или неверны данные входа.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Нет прав на операцию, шаг закрыт, запрос отправлен с другого сайта или токен формы недействителен.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Запись не найдена.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooLarge:
+      description: Превышен допустимый размер данных или число фрагментов.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    MediaType:
+      description: Неверный формат запроса или неподдерживаемый тип файла.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Internal:
+      description: Ошибка приложения.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
