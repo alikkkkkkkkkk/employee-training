@@ -80,7 +80,7 @@ function Login() {
         >
           <div>
             <h2>Вход в кабинет</h2>
-            <p className="text-muted mt-2">Введите данные учебной записи</p>
+            <p className="text-muted mt-2">Введите данные учётной записи</p>
           </div>
           <Input
             label="Логин"

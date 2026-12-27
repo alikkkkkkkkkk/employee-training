@@ -239,8 +239,8 @@ export function Knowledge({ mentor }: { mentor: boolean }) {
                         {d.name}
                       </Link>
                     </td>
-                    <td>{metadata(d)}</td>
-                    <td>{d.chunks}</td>
+                    <td data-label="Размер и дата">{metadata(d)}</td>
+                    <td data-label="Фрагменты">{d.chunks}</td>
                   </tr>
                 ))}
               </Table>

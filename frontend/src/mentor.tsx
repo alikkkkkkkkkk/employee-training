@@ -180,7 +180,7 @@ function status(employee: Employee) {
 const statusNames = {
   active: "В процессе",
   completed: "Завершено",
-  failed: "Нет попыток",
+  failed: "Попытки исчерпаны",
   none: "Без курсов",
 };
 const statusTones = {
@@ -212,6 +212,9 @@ export function Team() {
       (!filter || status(e) === filter),
   );
   const s = stats.data;
+  const completedEmployees = employees.data.filter(
+    (employee) => status(employee) === "completed",
+  ).length;
   return (
     <>
       <PageHeader
@@ -228,6 +231,7 @@ export function Team() {
         <StatCard
           title="Назначения"
           value={s.assignments}
+          detail={"Завершено · " + s.completed}
           icon={<BookOpen size={18} />}
         />
         <StatCard
@@ -237,9 +241,9 @@ export function Team() {
           icon={<ChartNoAxesCombined size={18} />}
         />
         <StatCard
-          title="Завершено"
-          value={s.completed}
-          detail="Назначений"
+          title="Обучены"
+          value={completedEmployees}
+          detail="Прошли все курсы"
           icon={<CircleCheck size={18} />}
         />
         <StatCard
@@ -255,7 +259,7 @@ export function Team() {
           icon={<Award size={18} />}
         />
       </div>
-      <section className="panel team-list">
+      <section className="panel team-list roster">
         <div className="spread toolbar">
           <h2>
             Сотрудники <span className="count">{records.length}</span>
@@ -317,8 +321,8 @@ export function Team() {
                       </span>
                     </Link>
                   </td>
-                  <td>{e.courses.length}</td>
-                  <td>
+                  <td data-label="Курсы">{e.courses.length}</td>
+                  <td data-label="Модули">
                     {modules ? (
                       <ProgressBar
                         label={"Модули · " + e.name}
@@ -333,7 +337,7 @@ export function Team() {
                       {statusNames[state]}
                     </Badge>
                   </td>
-                  <td>
+                  <td data-label="Лучший балл">
                     {scores.length ? (
                       Math.max(...scores) + " из 10"
                     ) : (

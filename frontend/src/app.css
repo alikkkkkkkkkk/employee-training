@@ -402,3 +402,63 @@
     display: none;
   }
 }
+
+@media (max-width: 860px) {
+  .team-list table,
+  .team-list tbody {
+    display: block;
+  }
+  .team-list thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .team-list tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    gap: 12px;
+    padding: 18px 16px;
+    border-top: 1px solid var(--color-line);
+  }
+  .team-list td,
+  .team-list td:nth-child(3) {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .team-list td:first-child {
+    grid-column: 1/-1;
+  }
+  .team-list td[data-label]::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--color-muted);
+    font-size: 0.8125rem;
+    margin-bottom: 4px;
+  }
+  .roster tr {
+    grid-template-columns: auto 1fr auto;
+    column-gap: 18px;
+  }
+  .roster td:nth-child(4) {
+    grid-row: 1;
+    grid-column: 2 / -1;
+    align-self: center;
+    justify-self: end;
+  }
+  .roster td:first-child {
+    padding-right: 110px;
+    grid-row: 1;
+  }
+  .roster td:nth-child(4) .badge {
+    max-width: 105px;
+    white-space: normal;
+    text-align: center;
+  }
+  .roster .progress {
+    min-width: 0;
+  }
+}

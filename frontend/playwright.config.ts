@@ -11,9 +11,10 @@ export default defineConfig({
   },
   webServer: {
     command:
-      'db=$(mktemp) && ../bin/employee-training -db "$db" -seed-platform && exec ../bin/employee-training -db "$db" -addr 127.0.0.1:18761 -static dist',
+      'db=$(mktemp) && trap \'rm -f -- "$db"\' EXIT && ../bin/employee-training -db "$db" -seed-platform && ../bin/employee-training -db "$db" -addr 127.0.0.1:18761 -static dist',
     url: baseURL + "/app/",
     reuseExistingServer: false,
+    gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     env: { OLLAMA_URL: "", OLLAMA_MODEL: "" },
   },
 });

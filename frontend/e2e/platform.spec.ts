@@ -75,19 +75,24 @@ test("назначение, тест, отчёт наставника и ист�
   await expect(mentor.getByText(/Пройдено модулей · 1 из 3/)).toBeVisible();
   await inspect(mentor, "profile");
   await mentor.getByText("База знаний", { exact: true }).first().click();
-  await mentor
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "Памятка.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("Повреждённую упаковку поместите в зону проверки."),
-    });
+  await mentor.locator("input[type=file]").setInputFiles({
+    name: "Памятка.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Повреждённую упаковку поместите в зону проверки."),
+  });
   await expect(mentor.getByText("Памятка.txt")).toBeVisible();
   await employee.goto("/app/knowledge");
   await employee.getByPlaceholder("Поиск по документам").fill("упаковку");
   await employee.getByText("Найти", { exact: true }).click();
   await expect(employee.getByText(/Памятка.txt · Строка 1/)).toBeVisible();
   await inspect(employee, "knowledge");
+  await employee.getByRole("link", { name: /Памятка.txt · Строка 1/ }).click();
+  await expect(
+    employee.getByRole("heading", { name: "Памятка.txt" }),
+  ).toBeVisible();
+  await expect(employee.getByRole("button", { name: "Удалить" })).toHaveCount(
+    0,
+  );
   await employee.close();
 });
 
