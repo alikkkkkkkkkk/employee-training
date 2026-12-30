@@ -13,10 +13,15 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db  *sql.DB
+	org int
+}
 
 type User struct {
 	ID                int
+	Org, Revision     int
+	SaaS              bool
 	Login, Name, Role string
 }
 
@@ -41,7 +46,7 @@ func open(path string, upgrade bool) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, org: 1}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -102,8 +107,8 @@ func seedAccounts(tx *sql.Tx, accounts []demoAccount) error {
 func (s *Store) Login(login, password string) (User, error) {
 	var user User
 	var salt, hash []byte
-	err := s.db.QueryRow(`SELECT id,login,name,role,salt,hash FROM users WHERE login=?`, login).
-		Scan(&user.ID, &user.Login, &user.Name, &user.Role, &salt, &hash)
+	err := s.db.QueryRow(`SELECT id,login,name,role,salt,hash,saas,revision FROM users WHERE login=?`, login).
+		Scan(&user.ID, &user.Login, &user.Name, &user.Role, &salt, &hash, &user.SaaS, &user.Revision)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return User{}, err
 	}

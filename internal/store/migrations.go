@@ -15,6 +15,9 @@ var legacySchema string
 //go:embed migrations/002_catalog.sql
 var catalogSchema string
 
+//go:embed migrations/004_workspace.sql
+var workspaceSchema string
+
 var ErrMigrationRequired = errors.New("обновите копию старой базы командой с флагами -migrate -db <путь>")
 
 func Migrate(path string) error {
@@ -31,6 +34,7 @@ func prepareSchema(db *sql.DB, upgrade bool) error {
 		func(tx *sql.Tx) error { _, err := tx.Exec(legacySchema); return err },
 		migrateCatalog,
 		func(tx *sql.Tx) error { _, err := tx.Exec(documentSchema); return err },
+		func(tx *sql.Tx) error { _, err := tx.Exec(workspaceSchema); return err },
 	}
 	tx, err := db.Begin()
 	if err != nil {

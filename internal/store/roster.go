@@ -16,7 +16,7 @@ func (s *Store) Roster(id int) ([]Learner, error) {
 	defer tx.Rollback()
 	rows, err := tx.Query(`SELECT u.id,u.name,u.login,coalesce(a.course_id,0)
  FROM users u LEFT JOIN assignments a ON u.id=a.employee_id
- WHERE u.role='employee' AND (?=0 OR u.id=?) ORDER BY u.id,a.course_id`, id, id)
+ WHERE u.saas=0 AND u.role='employee' AND (?=0 OR u.id=?) ORDER BY u.id,a.course_id`, id, id)
 	if err != nil {
 		return nil, err
 	}

@@ -43,8 +43,8 @@ func (s *Store) AddDocument(ctx context.Context, userID int, name string, data [
 	defer tx.Rollback()
 	doc := documents.Document{Name: name, Size: len(data), Chunks: len(parts)}
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO documents(name, size, created_by)
-		VALUES (?, ?, ?) RETURNING id, created_at`, name, doc.Size, userID).
+		INSERT INTO documents(name, size, created_by, org)
+		VALUES (?, ?, ?, ?) RETURNING id, created_at`, name, doc.Size, userID, s.org).
 		Scan(&doc.ID, &doc.CreatedAt)
 	if err != nil {
 		return documents.Document{}, err
@@ -79,7 +79,7 @@ func (s *Store) Documents(ctx context.Context) ([]documents.Document, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT d.id, d.name, d.size, d.created_at, COUNT(f.id)
 		FROM documents AS d JOIN document_fragments AS f ON f.document_id=d.id
-		GROUP BY d.id ORDER BY d.id DESC`)
+		WHERE d.org=? GROUP BY d.id ORDER BY d.id DESC`, s.org)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func (s *Store) Document(ctx context.Context, id int64) (documents.Document, err
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT d.name, d.size, d.created_at, f.source, f.body
 		FROM documents AS d JOIN document_fragments AS f ON f.document_id=d.id
-		WHERE d.id=? ORDER BY f.id`, id)
+		WHERE d.id=? AND d.org=? ORDER BY f.id`, id, s.org)
 	if err != nil {
 		return documents.Document{}, err
 	}
@@ -124,7 +124,7 @@ func (s *Store) Document(ctx context.Context, id int64) (documents.Document, err
 }
 
 func (s *Store) DeleteDocument(ctx context.Context, id int64) error {
-	result, err := s.db.ExecContext(ctx, "DELETE FROM documents WHERE id=?", id)
+	result, err := s.db.ExecContext(ctx, "DELETE FROM documents WHERE id=? AND org=?", id, s.org)
 	if err != nil {
 		return err
 	}
@@ -148,8 +148,8 @@ func (s *Store) SearchDocuments(ctx context.Context, query string) ([]documents.
 		FROM document_search AS idx
 		JOIN document_fragments AS f ON f.id=idx.docid
 		JOIN documents AS d ON d.id=f.document_id
-		WHERE idx.terms MATCH ?
-		ORDER BY d.id DESC, f.id LIMIT 50`, match)
+		WHERE d.org=? AND idx.terms MATCH ?
+		ORDER BY d.id DESC, f.id LIMIT 50`, s.org, match)
 	if err != nil {
 		return nil, err
 	}
@@ -163,4 +163,11 @@ func (s *Store) SearchDocuments(ctx context.Context, query string) ([]documents.
 		results = append(results, f)
 	}
 	return results, rows.Err()
+}
+
+func (s *Store) Library(u User) *Store {
+	if !u.SaaS {
+		return s
+	}
+	return &Store{db: s.db, org: u.Org}
 }

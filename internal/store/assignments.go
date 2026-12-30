@@ -27,7 +27,7 @@ func (s *Store) AssignCourse(employeeID, courseID int) error {
 	}
 	defer tx.Rollback()
 	var id int
-	err = tx.QueryRow(`SELECT id FROM users WHERE id=? AND role='employee'`, employeeID).Scan(&id)
+	err = tx.QueryRow(`SELECT id FROM users WHERE saas=0 AND id=? AND role='employee'`, employeeID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrEmployee
 	}
@@ -55,7 +55,7 @@ func (s *Store) Employees() ([]Assignment, error) {
 				MAX(CASE WHEN attempt=1 THEN score END) AS first, MAX(score) AS best
 			FROM final_attempts WHERE course_id=1 GROUP BY employee_id
 		) f ON f.employee_id=u.id
-		WHERE u.role='employee' ORDER BY u.id`, training.ModulePass)
+		WHERE u.saas=0 AND u.role='employee' ORDER BY u.id`, training.ModulePass)
 	if err != nil {
 		return nil, err
 	}
