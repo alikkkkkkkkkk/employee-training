@@ -95,7 +95,7 @@ func TestAssistantAPI(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	a := &app{store: db}
-	a.askAssistant(rec, req, documents.GroundedGenerator{Model: fakeModel{}})
+	a.askAssistant(rec, req, documents.GroundedGenerator{Model: fakeModel{}}, session{})
 	var answer documents.Answer
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &answer) != nil ||
 		answer.Text != "Сверьте накладную. [1]" || len(answer.Sources) != 1 || answer.Sources[0].Name != "Товар.txt" {

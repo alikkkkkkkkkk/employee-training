@@ -12,21 +12,21 @@ import (
 )
 
 func (a *app) documentRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/v1/documents", a.api("user", a.listDocuments))
-	mux.HandleFunc("POST /api/v1/documents", a.api("mentor", a.uploadDocument))
-	mux.HandleFunc("GET /api/v1/documents/{id}", a.api("user", a.getDocument))
-	mux.HandleFunc("DELETE /api/v1/documents/{id}", a.api("mentor", a.deleteDocument))
-	mux.HandleFunc("GET /api/v1/search", a.api("user", a.searchDocuments))
+	mux.HandleFunc("GET /api/v1/documents", a.api("library", a.listDocuments))
+	mux.HandleFunc("POST /api/v1/documents", a.api("librarian", a.uploadDocument))
+	mux.HandleFunc("GET /api/v1/documents/{id}", a.api("library", a.getDocument))
+	mux.HandleFunc("DELETE /api/v1/documents/{id}", a.api("librarian", a.deleteDocument))
+	mux.HandleFunc("GET /api/v1/search", a.api("library", a.searchDocuments))
 	generator := documents.LocalGenerator(os.Getenv("OLLAMA_URL"), os.Getenv("OLLAMA_MODEL"))
-	mux.HandleFunc("GET /api/v1/assistant", a.api("user", func(w http.ResponseWriter, _ *http.Request, _ session) {
+	mux.HandleFunc("GET /api/v1/assistant", a.api("library", func(w http.ResponseWriter, _ *http.Request, _ session) {
 		jsonResponse(w, 200, map[string]bool{"enabled": generator != nil})
 	}))
-	mux.HandleFunc("POST /api/v1/assistant", a.api("user", func(w http.ResponseWriter, r *http.Request, _ session) {
-		a.askAssistant(w, r, generator)
+	mux.HandleFunc("POST /api/v1/assistant", a.api("library", func(w http.ResponseWriter, r *http.Request, s session) {
+		a.askAssistant(w, r, generator, s)
 	}))
 }
 
-func (a *app) askAssistant(w http.ResponseWriter, r *http.Request, generator documents.AnswerGenerator) {
+func (a *app) askAssistant(w http.ResponseWriter, r *http.Request, generator documents.AnswerGenerator, s session) {
 	if generator == nil {
 		apiError(w, 503, "Локальная модель не настроена. Воспользуйтесь поиском по документам.")
 		return
@@ -35,7 +35,7 @@ func (a *app) askAssistant(w http.ResponseWriter, r *http.Request, generator doc
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	evidence, err := documents.Retrieve(r.Context(), a.store, body.Question)
+	evidence, err := documents.Retrieve(r.Context(), a.store.Library(s.user), body.Question)
 	if errors.Is(err, documents.ErrQuestion) {
 		apiError(w, 400, err.Error())
 		return
@@ -55,8 +55,8 @@ func (a *app) askAssistant(w http.ResponseWriter, r *http.Request, generator doc
 	}
 }
 
-func (a *app) listDocuments(w http.ResponseWriter, r *http.Request, _ session) {
-	list, err := a.store.Documents(r.Context())
+func (a *app) listDocuments(w http.ResponseWriter, r *http.Request, s session) {
+	list, err := a.store.Library(s.user).Documents(r.Context())
 	if err != nil {
 		apiFailure(w, err)
 		return
@@ -91,7 +91,7 @@ func (a *app) uploadDocument(w http.ResponseWriter, r *http.Request, s session) 
 		apiError(w, 400, "Отправьте один файл за запрос")
 		return
 	}
-	doc, err := a.store.AddDocument(r.Context(), s.user.ID, part.FileName(), data)
+	doc, err := a.store.Library(s.user).AddDocument(r.Context(), s.user.ID, part.FileName(), data)
 	switch {
 	case err == nil:
 		jsonResponse(w, 201, doc)
@@ -117,12 +117,12 @@ func documentID(w http.ResponseWriter, r *http.Request) int64 {
 	return id
 }
 
-func (a *app) getDocument(w http.ResponseWriter, r *http.Request, _ session) {
+func (a *app) getDocument(w http.ResponseWriter, r *http.Request, s session) {
 	id := documentID(w, r)
 	if id == 0 {
 		return
 	}
-	doc, err := a.store.Document(r.Context(), id)
+	doc, err := a.store.Library(s.user).Document(r.Context(), id)
 	if err != nil {
 		apiFailure(w, err)
 		return
@@ -130,20 +130,20 @@ func (a *app) getDocument(w http.ResponseWriter, r *http.Request, _ session) {
 	jsonResponse(w, 200, doc)
 }
 
-func (a *app) deleteDocument(w http.ResponseWriter, r *http.Request, _ session) {
+func (a *app) deleteDocument(w http.ResponseWriter, r *http.Request, s session) {
 	id := documentID(w, r)
 	if id == 0 {
 		return
 	}
-	if err := a.store.DeleteDocument(r.Context(), id); err != nil {
+	if err := a.store.Library(s.user).DeleteDocument(r.Context(), id); err != nil {
 		apiFailure(w, err)
 		return
 	}
 	w.WriteHeader(204)
 }
 
-func (a *app) searchDocuments(w http.ResponseWriter, r *http.Request, _ session) {
-	results, err := a.store.SearchDocuments(r.Context(), r.URL.Query().Get("q"))
+func (a *app) searchDocuments(w http.ResponseWriter, r *http.Request, s session) {
+	results, err := a.store.Library(s.user).SearchDocuments(r.Context(), r.URL.Query().Get("q"))
 	if errors.Is(err, documents.ErrQuery) {
 		apiError(w, 400, err.Error())
 		return

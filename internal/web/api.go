@@ -19,6 +19,7 @@ func (a *app) apiRouter() http.Handler {
 	mux.HandleFunc("GET /api/v1/me", a.me)
 	mux.HandleFunc("POST /api/v1/login", a.api("", a.apiLogin))
 	mux.HandleFunc("POST /api/v1/logout", a.api("user", a.apiLogout))
+	a.accountRoutes(mux)
 	a.documentRoutes(mux)
 	a.learningRoutes(mux)
 	a.mentorRoutes(mux)
@@ -61,6 +62,12 @@ func apiError(w http.ResponseWriter, status int, message string) {
 
 func apiFailure(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, store.ErrAccess):
+		apiError(w, 403, err.Error())
+	case errors.Is(err, store.ErrInvite), errors.Is(err, store.ErrFields):
+		apiError(w, 400, err.Error())
+	case errors.Is(err, store.ErrConflict):
+		apiError(w, 409, err.Error())
 	case errors.Is(err, store.ErrEmployee), errors.Is(err, sql.ErrNoRows):
 		apiError(w, 404, "Запись не найдена")
 	case errors.Is(err, store.ErrLocked):
@@ -83,7 +90,11 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dest any) bool {
 		apiError(w, 415, "Требуется формат JSON")
 		return false
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
+	maxBody := int64(32 << 10)
+	if r.URL.Path == "/api/v1/studio/courses" {
+		maxBody = 1 << 20
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	decoder.DisallowUnknownFields()
 	err = decoder.Decode(dest)
 	if err == nil {
@@ -108,7 +119,7 @@ func (a *app) api(role string, next func(http.ResponseWriter, *http.Request, ses
 			apiError(w, 401, "Войдите в систему")
 			return
 		}
-		if role != "" && role != "user" && s.user.Role != role {
+		if !allowed(s.user, role) {
 			apiError(w, 403, "Доступ запрещён")
 			return
 		}
@@ -131,13 +142,23 @@ type userResponse struct {
 
 func profile(u store.User) userResponse { return userResponse{u.ID, u.Name, u.Login, u.Role} }
 
-func sendSession(w http.ResponseWriter, s session) {
+func (a *app) sendSession(w http.ResponseWriter, s session) {
 	var user *userResponse
 	if s.user.ID != 0 {
 		u := profile(s.user)
 		user = &u
 	}
-	jsonResponse(w, 200, map[string]any{"csrf": s.csrf, "user": user})
+	data := map[string]any{"csrf": s.csrf, "user": user}
+	if s.user.SaaS {
+		_, orgs, err := a.store.Refresh(s.user, false)
+		if err != nil {
+			apiFailure(w, err)
+			return
+		}
+		data["org"] = s.user.Org
+		data["organizations"] = orgs
+	}
+	jsonResponse(w, 200, data)
 }
 
 func (a *app) me(w http.ResponseWriter, r *http.Request) {
@@ -145,7 +166,7 @@ func (a *app) me(w http.ResponseWriter, r *http.Request) {
 	if s.id == "" {
 		s = a.start(w, r, s, store.User{})
 	}
-	sendSession(w, s)
+	a.sendSession(w, s)
 }
 
 func (a *app) apiLogin(w http.ResponseWriter, r *http.Request, s session) {
@@ -158,6 +179,13 @@ func (a *app) apiLogin(w http.ResponseWriter, r *http.Request, s session) {
 		apiError(w, 400, "Укажите логин и пароль")
 		return
 	}
+	if !a.allowLogin(r) {
+		apiError(w, 429, "Слишком много попыток. Повторите через минуту.")
+		return
+	}
+	if strings.Contains(body.Login, "@") {
+		body.Login = strings.ToLower(body.Login)
+	}
 	user, err := a.store.Login(body.Login, body.Password)
 	if errors.Is(err, store.ErrLogin) {
 		apiError(w, 401, "Проверьте логин и пароль")
@@ -167,7 +195,7 @@ func (a *app) apiLogin(w http.ResponseWriter, r *http.Request, s session) {
 		apiFailure(w, err)
 		return
 	}
-	sendSession(w, a.start(w, r, s, user))
+	a.activate(w, r, s, user, true)
 }
 
 func (a *app) apiLogout(w http.ResponseWriter, r *http.Request, s session) {

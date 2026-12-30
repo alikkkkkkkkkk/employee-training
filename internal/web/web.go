@@ -35,6 +35,7 @@ type app struct {
 	store    *store.Store
 	mu       sync.Mutex
 	sessions map[string]session
+	attempts map[string]loginWindow
 }
 
 type view struct {
@@ -54,7 +55,7 @@ type view struct {
 }
 
 func New(db *store.Store) http.Handler {
-	a := &app{store: db, sessions: make(map[string]session)}
+	a := &app{store: db, sessions: make(map[string]session), attempts: make(map[string]loginWindow)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.home)
 	mux.HandleFunc("POST /login", a.login)
@@ -90,8 +91,15 @@ func (a *app) current(r *http.Request) session {
 		return session{}
 	}
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	s := a.sessions[cookie.Value]
+	a.mu.Unlock()
+	if s.user.SaaS {
+		var err error
+		s.user, _, err = a.store.Refresh(s.user, false)
+		if err != nil {
+			return session{}
+		}
+	}
 	if time.Now().Before(s.expires) {
 		return s
 	}
@@ -135,7 +143,7 @@ func (a *app) require(role string, next func(http.ResponseWriter, *http.Request,
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		if role != "" && s.user.Role != role {
+		if s.user.SaaS || (role != "" && s.user.Role != role) {
 			http.Error(w, "Доступ запрещён", http.StatusForbidden)
 			return
 		}
@@ -148,6 +156,10 @@ func (a *app) require(role string, next func(http.ResponseWriter, *http.Request,
 
 func (a *app) home(w http.ResponseWriter, r *http.Request) {
 	s := a.current(r)
+	if s.user.SaaS {
+		http.Redirect(w, r, "/app/", 303)
+		return
+	}
 	if s.user.ID != 0 {
 		http.Redirect(w, r, "/"+s.user.Role, http.StatusSeeOther)
 		return
@@ -163,8 +175,12 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 	if !parseForm(w, r, s) {
 		return
 	}
+	if !a.allowLogin(r) {
+		http.Error(w, "Повторите через минуту", 429)
+		return
+	}
 	user, err := a.store.Login(strings.TrimSpace(r.PostForm.Get("login")), r.PostForm.Get("password"))
-	if errors.Is(err, store.ErrLogin) {
+	if user.SaaS || errors.Is(err, store.ErrLogin) {
 		render(w, "home", view{CSRF: s.csrf, Message: "Проверьте логин и пароль."})
 		return
 	}

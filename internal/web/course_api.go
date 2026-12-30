@@ -36,8 +36,8 @@ type courseResponse struct {
 }
 
 func (a *app) learningRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/v1/courses", a.api("user", a.listCourses))
-	mux.HandleFunc("GET /api/v1/courses/{course}", a.api("user", a.showCourse))
+	mux.HandleFunc("GET /api/v1/courses", a.api("legacy", a.listCourses))
+	mux.HandleFunc("GET /api/v1/courses/{course}", a.api("legacy", a.showCourse))
 	mux.HandleFunc("GET /api/v1/courses/{course}/progress", a.api("employee", a.showProgress))
 	mux.HandleFunc("GET /api/v1/courses/{course}/modules/{number}", a.api("employee", a.showModule))
 	mux.HandleFunc("POST /api/v1/courses/{course}/modules/{number}/read", a.api("employee", a.readModule))
