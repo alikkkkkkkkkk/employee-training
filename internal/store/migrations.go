@@ -35,6 +35,7 @@ func prepareSchema(db *sql.DB, upgrade bool) error {
 		migrateCatalog,
 		func(tx *sql.Tx) error { _, err := tx.Exec(documentSchema); return err },
 		func(tx *sql.Tx) error { _, err := tx.Exec(workspaceSchema); return err },
+		func(tx *sql.Tx) error { _, err := tx.Exec(studioSchema); return err },
 	}
 	tx, err := db.Begin()
 	if err != nil {

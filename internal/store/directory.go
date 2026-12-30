@@ -60,11 +60,17 @@ func (s *Store) Events(u User) (map[string]any, error) {
 	if err = authorize(tx, u); err != nil {
 		return nil, err
 	}
+	if err = deadlineReminders(tx, u); err != nil {
+		return nil, err
+	}
 	inbox, err := records(tx, `SELECT json_object('id',id,'message',message,'created',created,'read',json(iif(read,'true','false'))) FROM notifications WHERE org=? AND user_id=? ORDER BY id DESC`, u.Org, u.ID)
 	if err != nil {
 		return nil, err
 	}
 	log, err := records(tx, `SELECT json_object('id',e.id,'actor',u.name,'action',e.action,'object',e.object,'created',e.created) FROM events e JOIN users u ON e.actor=u.id WHERE e.org=? AND ? ORDER BY e.id DESC LIMIT 200`, u.Org, manager(u))
+	if err == nil {
+		err = tx.Commit()
+	}
 	return map[string]any{"notifications": inbox, "audit": log}, err
 }
 
