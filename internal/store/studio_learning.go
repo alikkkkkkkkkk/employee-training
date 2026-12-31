@@ -240,7 +240,13 @@ func (s *Store) GradeStudio(u User, id, module int, token string, answers []Stud
 		if err := notify(tx, u.Org, u.ID, fmt.Sprintf("Вы завершили курс «%s» с результатом %d%%", r.draft.Title, attempt.Score)); err != nil {
 			return empty, err
 		}
-		if err := notify(tx, u.Org, r.assignedBy, fmt.Sprintf("%s завершил(а) курс «%s»", r.assignment.Name, r.draft.Title)); err != nil {
+		// Re-evaluate the assigner's scope after a department or role change.
+		if _, err := tx.Exec(`INSERT INTO notifications(org,user_id,message)
+ SELECT a.org,a.user_id,? FROM members a JOIN members m ON m.org=a.org
+ WHERE a.org=? AND a.user_id=? AND a.active AND m.user_id=?
+ AND (a.role IN ('owner','admin') OR (a.role='mentor' AND (m.mentor=a.user_id OR m.department IN
+ (SELECT id FROM departments WHERE org=a.org AND lead=a.user_id AND NOT archived))))`,
+			fmt.Sprintf("%s завершил(а) курс «%s»", r.assignment.Name, r.draft.Title), u.Org, r.assignedBy, u.ID); err != nil {
 			return empty, err
 		}
 		if err := audit(tx, u, "Обучение завершено", id); err != nil {

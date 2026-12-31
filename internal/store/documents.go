@@ -41,6 +41,15 @@ func (s *Store) AddDocument(ctx context.Context, userID int, name string, data [
 		return documents.Document{}, err
 	}
 	defer tx.Rollback()
+	if s.org > 1 {
+		var allowed bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM members WHERE org=? AND user_id=? AND active AND role!='employee')", s.org, userID).Scan(&allowed); err != nil {
+			return documents.Document{}, err
+		}
+		if !allowed {
+			return documents.Document{}, ErrAccess
+		}
+	}
 	doc := documents.Document{Name: name, Size: len(data), Chunks: len(parts)}
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO documents(name, size, created_by, org)

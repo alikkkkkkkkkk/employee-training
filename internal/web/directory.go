@@ -1,8 +1,10 @@
 package web
 
 import (
-	"employee-training/internal/store"
 	"net/http"
+	"slices"
+
+	"employee-training/internal/store"
 )
 
 func (a *app) directoryRoutes(mux *http.ServeMux) {
@@ -26,6 +28,15 @@ func (a *app) directoryRoutes(mux *http.ServeMux) {
 					return
 				}
 				err = a.store.Members(s.user, b)
+				if err == nil && b.Active != nil && !*b.Active {
+					a.mu.Lock()
+					for key, other := range a.sessions {
+						if other.user.Org == s.user.Org && slices.Contains(b.IDs, other.user.ID) {
+							delete(a.sessions, key)
+						}
+					}
+					a.mu.Unlock()
+				}
 			case "departments":
 				var b store.DepartmentEdit
 				if !decodeJSON(w, r, &b) {

@@ -72,6 +72,7 @@ func TestOrganizationBoundary(t *testing.T) {
 	a.call("POST", "/members", body{"ids": []int{member.ID}, "active": false}, 204)
 	b.call("GET", "/documents", nil, 401)
 	a.call("POST", "/members", body{"ids": []int{member.ID}, "active": true}, 204)
+	b.call("GET", "/documents", nil, 401)
 	a.call("POST", "/transfer", body{"id": member.ID}, 204)
 	if a.sessionData("/me", nil).Role != "admin" {
 		t.Fatal("owner transfer failed")
