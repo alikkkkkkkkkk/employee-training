@@ -102,7 +102,7 @@ npm --prefix frontend run build-storybook
 make e2e
 ```
 
-Playwright создаёт две временные базы SQLite и использует порты 18761 и 18762. Для снимков задайте SCREENSHOT_DIR с абсолютным путём. Для проверки гонок используйте `go test -race ./internal/...`.
+Playwright проверяет сборку на портах 18761 и 18762, а также запускает отдельный make dev с React StrictMode на портах 18763 и 18764. Все три базы SQLite временные. Сервер на порту 5173 можно оставить запущенным. Для снимков задайте SCREENSHOT_DIR с абсолютным путём. Для проверки гонок используйте `go test -race ./internal/...`.
 
 ## Docker Compose
 

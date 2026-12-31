@@ -25,18 +25,9 @@ import { Knowledge, DocumentPage } from "./knowledge";
 import "./styles.css";
 import "./app.css";
 
+import { ErrorBoundary } from "./ErrorBoundary";
 import { Access } from "./people";
 import { Company } from "./workspace";
-
-window.addEventListener("storage", (event) => {
-  if (event.key === "potok-session") {
-    client.clear();
-    location.replace("/app/?session=" + event.newValue);
-  }
-});
-window.addEventListener("pageshow", (event) => {
-  if (event.persisted) location.reload();
-});
 
 function Workspace({ user }: { user: User }) {
   const mentor = user.role === "mentor";
@@ -116,6 +107,23 @@ function Workspace({ user }: { user: User }) {
   );
 }
 function App() {
+  useEffect(() => {
+    function sessionChanged(event: StorageEvent) {
+      if (event.key === "potok-session") {
+        client.clear();
+        location.replace("/app/?session=" + event.newValue);
+      }
+    }
+    function pageShown(event: PageTransitionEvent) {
+      if (event.persisted) location.reload();
+    }
+    window.addEventListener("storage", sessionChanged);
+    window.addEventListener("pageshow", pageShown);
+    return () => {
+      window.removeEventListener("storage", sessionChanged);
+      window.removeEventListener("pageshow", pageShown);
+    };
+  }, []);
   const session = useResource<Session>("/me");
   if (session.isPending) return <Skeleton />;
   if (session.error)
@@ -127,10 +135,12 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={client}>
-      <BrowserRouter basename="/app">
-        <App />
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={client}>
+        <BrowserRouter basename="/app">
+          <App />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   </StrictMode>,
 );

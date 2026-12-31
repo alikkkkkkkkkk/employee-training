@@ -1,5 +1,6 @@
 DB ?= potok.db
 ADDR ?= 127.0.0.1:8080
+DEV_PORT ?= 5173
 APP := ./cmd/employee-training
 .PHONY: dev build test lint seed demo migrate storybook e2e
 
@@ -23,7 +24,7 @@ dev: frontend/node_modules/.installed bin/employee-training
 	@set -e; ./bin/employee-training -db "$(DB)" -addr "$(ADDR)" & server=$$!; \
 	trap 'kill "$$server" 2>/dev/null || true' EXIT; \
 	sleep 1; kill -0 "$$server"; \
-	VITE_PROXY_TARGET=http://$(ADDR) npm --prefix frontend run dev
+	VITE_PROXY_TARGET=http://$(ADDR) npm --prefix frontend run dev -- --port "$(DEV_PORT)"
 
 build: frontend/node_modules/.installed bin/employee-training
 	npm --prefix frontend run build

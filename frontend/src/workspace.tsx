@@ -186,7 +186,10 @@ export function Company({ session }: { session: WorkspaceSession }) {
       id ? post("/switch", { id }) : post("/logout"),
     onSuccess: () => restart(),
   });
-  useEffect(() => window.scrollTo(0, 0), [pathname]);
+  useEffect(() => {
+    // Some browsers return a Promise, which React would treat as cleanup.
+    window.scrollTo(0, 0);
+  }, [pathname]);
   if (onboarding) return <People session={session} page="onboarding" />;
   const items = [
     ...(staff
