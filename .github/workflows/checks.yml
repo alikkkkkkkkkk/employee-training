@@ -17,6 +17,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: make lint test build
+      - run: go test -race ./internal/store ./internal/web -run "Studio|OrganizationBoundary|Invitation"
       - run: npm --prefix frontend run build-storybook
       - run: npx playwright install --with-deps chromium
         working-directory: frontend

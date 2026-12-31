@@ -9,12 +9,21 @@ export default defineConfig({
     baseURL,
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
   },
-  webServer: {
-    command:
-      'db=$(mktemp) && trap \'rm -f -- "$db"\' EXIT && ../bin/employee-training -db "$db" -seed-platform && ../bin/employee-training -db "$db" -addr 127.0.0.1:18761 -static dist',
-    url: baseURL + "/app/",
-    reuseExistingServer: false,
-    gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
-    env: { OLLAMA_URL: "", OLLAMA_MODEL: "" },
-  },
+  webServer: [
+    {
+      command:
+        'db=$(mktemp) && trap \'rm -f -- "$db"\' EXIT && ../bin/employee-training -db "$db" -seed-saas && ../bin/employee-training -db "$db" -seed-platform && ../bin/employee-training -db "$db" -addr 127.0.0.1:18761 -static dist',
+      url: baseURL + "/app/",
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
+      env: { OLLAMA_URL: "", OLLAMA_MODEL: "" },
+    },
+    {
+      command: `db=$(mktemp) && trap 'rm -f -- "$db"' EXIT && ../bin/employee-training -db "$db" -addr 127.0.0.1:18762 -static dist`,
+      url: "http://127.0.0.1:18762/app/",
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
+      env: { OLLAMA_URL: "", OLLAMA_MODEL: "" },
+    },
+  ],
 });
