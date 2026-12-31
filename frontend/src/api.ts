@@ -4,7 +4,7 @@ export interface User {
   id: number;
   name: string;
   login: string;
-  role: "mentor" | "employee";
+  role: "mentor" | "employee" | "admin" | "owner" | "";
 }
 export interface Session {
   user: User | null;
@@ -142,4 +142,26 @@ export function invalidate(...prefixes: string[]) {
     predicate: (query) =>
       prefixes.some((prefix) => String(query.queryKey[0]).startsWith(prefix)),
   });
+}
+
+export interface WorkspaceSession extends Session {
+  user: User;
+  org: number;
+  organizations: {
+    id: number;
+    name: string;
+    role: string;
+    description: string;
+    logo: string;
+  }[];
+}
+
+export function restart(path = "/app/") {
+  client.clear();
+  history.replaceState(null, "", path);
+  try {
+    localStorage.setItem("potok-session", Date.now().toString());
+  } finally {
+    location.reload();
+  }
 }

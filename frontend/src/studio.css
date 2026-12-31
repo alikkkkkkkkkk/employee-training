@@ -1,0 +1,114 @@
+.studio,
+.studio-markdown,
+.studio-tree {
+  overflow-wrap: anywhere;
+}
+.studio-grid {
+  display: grid;
+  grid-template-columns: minmax(210px, 26%) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.studio-tree {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+}
+.studio-tree button:not(.button) {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-control);
+  font-size: var(--small);
+  font-weight: 550;
+  color: var(--color-muted);
+}
+.studio-tree button:hover {
+  background: var(--color-canvas);
+}
+.studio-tree button[aria-pressed="true"] {
+  background: var(--soft);
+  color: var(--color-brand);
+}
+.studio-tree .button {
+  margin: 4px 0;
+}
+.studio-fields,
+.studio-stats {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+}
+.studio-stats {
+  padding: 4px;
+  gap: 0;
+  grid-template-columns: repeat(4, 1fr);
+}
+.studio tr:target {
+  background: var(--soft);
+}
+.studio summary {
+  cursor: pointer;
+  color: var(--color-brand);
+  font-weight: 550;
+  font-size: var(--small);
+}
+.studio-option {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.studio-question {
+  border-top: 1px solid var(--color-line);
+  padding-top: 16px;
+}
+.studio-markdown {
+  display: grid;
+  gap: 1em;
+  line-height: 1.75;
+}
+.studio-markdown blockquote {
+  border-left: 3px solid var(--color-brand);
+  padding-left: 16px;
+  color: var(--color-muted);
+}
+.studio-markdown ul {
+  list-style: disc;
+  padding-left: 22px;
+}
+.studio-markdown aside {
+  display: flex;
+  gap: 12px;
+  background: var(--soft);
+  padding: 16px;
+  border-radius: var(--radius-control);
+}
+.studio-markdown aside svg {
+  margin-top: 5px;
+  color: var(--color-brand);
+}
+@media (max-width: 820px) {
+  .studio-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-tree {
+    max-height: 260px;
+    overflow: auto;
+  }
+}
+@media (max-width: 1050px) {
+  .studio-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 440px) {
+  .studio-stats .stat {
+    padding: 12px;
+  }
+  .studio-stats .stat svg {
+    display: none;
+  }
+}

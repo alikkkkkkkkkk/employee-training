@@ -375,6 +375,7 @@ export function Brand() {
 }
 
 export function Sidebar({
+  switcher,
   name,
   role,
   items,
@@ -382,6 +383,7 @@ export function Sidebar({
 }: {
   name: string;
   role: string;
+  switcher?: ReactNode;
   items: { to: string; label: string; icon: ReactNode }[];
   logout: () => void;
 }) {
@@ -390,6 +392,7 @@ export function Sidebar({
       <Link to="/" aria-label="На главную">
         <Brand />
       </Link>
+      {switcher}
       <nav aria-label="Разделы">
         {items.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.to === "/"}>
@@ -398,21 +401,7 @@ export function Sidebar({
           </NavLink>
         ))}
       </nav>
-      <div className="account">
-        <Avatar name={name} />
-        <div>
-          <strong>{name}</strong>
-          <small>{role}</small>
-        </div>
-        <Button
-          variant="quiet"
-          onClick={logout}
-          aria-label="Выйти"
-          title="Выйти"
-        >
-          <LogOut size={18} />
-        </Button>
-      </div>
+      <UserMenu name={name} role={role} logout={logout} />
     </aside>
   );
 }
@@ -497,5 +486,28 @@ export function QuizQuestion({
     <article className="panel question">
       <RadioGroup {...props} label={number + ". " + label} />
     </article>
+  );
+}
+
+export function UserMenu({
+  name,
+  role,
+  logout,
+}: {
+  name: string;
+  role: string;
+  logout: () => void;
+}) {
+  return (
+    <div className="account">
+      <Avatar name={name} />
+      <div>
+        <strong>{name}</strong>
+        <small>{role}</small>
+      </div>
+      <Button variant="quiet" onClick={logout} aria-label="Выйти" title="Выйти">
+        <LogOut size={18} />
+      </Button>
+    </div>
   );
 }
