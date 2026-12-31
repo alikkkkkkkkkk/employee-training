@@ -17,11 +17,12 @@ func main() {
 	seed := flag.Bool("seed", false, "prepare demo accounts and exit")
 	showcase := flag.Bool("seed-showcase", false, "prepare accounts and unlock the final exam for a fresh second employee")
 	platform := flag.Bool("seed-platform", false, "prepare platform demo and exit")
+	saas := flag.Bool("seed-saas", false, "create two synthetic organizations on a new database")
 	migrate := flag.Bool("migrate", false, "apply pending SQLite migrations and exit")
 	static := flag.String("static", "frontend/dist", "built React application")
 	flag.Parse()
 	actions := 0
-	for _, selected := range []bool{*seed, *showcase, *platform, *migrate} {
+	for _, selected := range []bool{*seed, *showcase, *platform, *saas, *migrate} {
 		if selected {
 			actions++
 		}
@@ -41,8 +42,11 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
-	if *seed || *showcase || *platform {
+	if *seed || *showcase || *platform || *saas {
 		prepare := db.Seed
+		if *saas {
+			prepare = db.SeedSaaS
+		}
 		if *platform {
 			prepare = db.SeedPlatform
 		}

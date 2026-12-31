@@ -1,7 +1,7 @@
-DB ?= platform.db
+DB ?= potok.db
 ADDR ?= 127.0.0.1:8080
 APP := ./cmd/employee-training
-.PHONY: dev build test lint seed migrate storybook e2e
+.PHONY: dev build test lint seed demo migrate storybook e2e
 
 frontend/node_modules/.installed: frontend/package.json frontend/package-lock.json
 	npm --prefix frontend ci
@@ -9,6 +9,9 @@ frontend/node_modules/.installed: frontend/package.json frontend/package-lock.js
 
 bin/employee-training: $(shell find cmd internal -type f) go.mod go.sum
 	go build -o $@ $(APP)
+
+demo: bin/employee-training
+	./bin/employee-training -db "$(DB)" -seed-saas
 
 seed: bin/employee-training
 	./bin/employee-training -db "$(DB)" -seed-platform
