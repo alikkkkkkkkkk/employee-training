@@ -106,6 +106,10 @@ func (a *app) accountRoutes(mux *http.ServeMux) {
 				if !decodeJSON(w, r, &b) {
 					return
 				}
+				if b.NewPassword != "" && !a.allowLogin(r) {
+					apiError(w, 429, "Повторите через минуту")
+					return
+				}
 				u, err = a.store.EditProfile(u, b.Name, b.Password, b.NewPassword)
 			default:
 				var b struct{ Name, Description, Logo string }
