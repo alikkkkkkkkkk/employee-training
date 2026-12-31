@@ -324,3 +324,31 @@ func TestStudioDeadlineAndReminders(t *testing.T) {
 		t.Fatal("inactive employee retained access", err)
 	}
 }
+
+func TestNoCompletionNoticeAfterTransfer(t *testing.T) {
+	s, m, e := studioFixture(t)
+	course := studioPublish(t, s, m, studioDraftFixture())
+	if _, err := s.AssignStudio(m, StudioRecipients{CourseID: course.ID, UserIDs: []int{e.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec("UPDATE members SET department=NULL WHERE org=2 AND user_id=2"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 2; i++ {
+		if err := s.ReadStudio(e, 1, i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	study, err := s.StudioStudy(e, 1, "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.GradeStudio(e, 1, 0, study.Exam.Submission, []StudioChoices{{0, 2}, {1}}, "key")
+	if err != nil || !result.Passed {
+		t.Fatal(result, err)
+	}
+	var count int
+	if err = s.db.QueryRow("SELECT count(*) FROM notifications WHERE org=? AND user_id=? AND message LIKE '%завершил%'", m.Org, m.ID).Scan(&count); err != nil || count != 0 {
+		t.Fatal(count, err)
+	}
+}
